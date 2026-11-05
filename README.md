@@ -144,7 +144,9 @@ use-tools/
 ├── .build/                     编译缓存（gitignore，npm run clean:build 可清）
 ├── dist/                       发布产物（gitignore）
 ├── docs/
-│   └── 开发笔记.md             架构决策、约定、后续待办
+│   ├── 项目总结.md             技术取舍、质量体系、遗留问题与下一步
+│   ├── UI总结.md               视觉规范、组件清单、排版硬规矩、踩坑速查
+│   └── 开发笔记.md             逐日的实现细节与决策过程
 └── .cargo/config.toml          把 Cargo target 统一到 .build/target
 ```
 
