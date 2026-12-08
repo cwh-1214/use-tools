@@ -1,11 +1,12 @@
 import { h, debounce, formatBytes } from '../../core/dom.js';
 import { seg, toolbar, field, statusBar, copyButton, hintLine } from '../../core/ui.js';
 import { isAllowedFile, extensionList } from '../../core/files.js';
+import { createHistory } from '../../core/history.js';
 
 // 只收纯文本类的 JSON；xlsx / pdf 这类二进制文件读出来是乱码，直接挡在门外
 const IMPORT_EXTENSIONS = ['json', 'txt'];
 
-const SAMPLE = '{"name":"use-tools","version":"0.1.2","features":["json","base64","timestamp"],"ready":true}';
+const SAMPLE = '{"name":"use-tools","version":"0.1.3","features":["json","base64","timestamp"],"ready":true}';
 
 function stringify(value, indent) {
   return JSON.stringify(value, null, indent);
@@ -37,6 +38,13 @@ export default {
     });
 
     const status = statusBar('等待输入');
+
+    // 历史记录：只在 JSON 合法时记，避免把半截错误内容存进去
+    const history = createHistory(api, 'json-format', (text) => {
+      input.value = text;
+      transform();
+      input.focus();
+    });
 
     const inputMeta = h('span', { class: 'meta' }, ['0 字符']);
     const outputMeta = h('span', { class: 'meta' }, ['—']);
@@ -74,6 +82,7 @@ export default {
         outputMeta.textContent = `${output.value.length} 字符 · ${formatBytes(new Blob([output.value]).size)}`;
         status.set('ok', 'JSON 合法');
         input.classList.remove('is-invalid');
+        history.push(raw.trim());
       } catch (err) {
         output.value = '';
         outputMeta.textContent = '—';
@@ -185,7 +194,7 @@ export default {
     actions.append(importBtn, saveBtn);
 
     root.append(
-      toolbar([indentSeg, sortBtn], [sampleBtn, clearBtn]),
+      toolbar([indentSeg, sortBtn, history.el], [sampleBtn, clearBtn]),
       h('div', { class: 'split' }, [
         field('输入', input, inputMeta),
         field('输出', output, [outputMeta, copyBtn]),
@@ -194,11 +203,13 @@ export default {
       hintLine('粘贴即格式化；「键排序」会递归排序对象键，数组保持原顺序。')
     );
 
+    history.load();
     transform();
     input.focus();
 
     return () => {
       input.removeEventListener('input', lazyTransform);
+      history.cleanup();
     };
   },
 };

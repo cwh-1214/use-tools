@@ -13,16 +13,22 @@
   <body>
     <div class="app">
       <aside class="sidebar">
-        <div class="brand">
-          <div class="brand-mark">T</div>
-          <div class="brand-text">
-            <strong>工具集</strong>
-            <span id="brand-version">—</span>
-          </div>
-        </div>
+        <button id="home-btn" class="brand" aria-label="回到首页">
+          <span class="brand-go" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m3.5 10.5 8.5-7 8.5 7" />
+              <path d="M5.5 9.5V20h13V9.5" />
+              <path d="M10 20v-6h4v6" />
+            </svg>
+          </span>
+          <span id="brand-version" class="brand-version">—</span>
+        </button>
 
         <div class="search-wrap">
-          <input id="search" class="search" type="search" placeholder="搜索工具" autocomplete="off" spellcheck="false" />
+          <div class="search-field">
+            <input id="search" class="search" type="search" placeholder="搜索工具、功能…" autocomplete="off" spellcheck="false" />
+            <span class="search-kbd">Ctrl F</span>
+          </div>
         </div>
 
         <nav id="tool-list" class="tool-list" aria-label="工具列表"></nav>
@@ -30,7 +36,7 @@
         <div class="sidebar-foot">
           <div class="foot-row">
             <span id="foot-info" class="foot-info"></span>
-            <button id="settings-btn" class="foot-btn">设置</button>
+            <button id="settings-btn" class="foot-btn"><span id="settings-icon"></span>设置</button>
           </div>
         </div>
       </aside>
@@ -42,7 +48,10 @@
               <h1 id="tool-title">工具集</h1>
               <p id="tool-desc">从左侧选择一个工具</p>
             </div>
-            <div id="tool-actions" class="topbar-actions"></div>
+            <div class="topbar-right">
+              <div id="tool-actions" class="topbar-actions"></div>
+              <button id="theme-btn" class="icon-btn" aria-label="切换主题" data-tip="切换主题"></button>
+            </div>
           </div>
         </header>
 

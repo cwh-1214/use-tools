@@ -253,3 +253,48 @@ export function copyButton(getText, write, { label = '复制', done = '已复制
 export function hintLine(text) {
   return h('p', { class: 'hint' }, [text]);
 }
+
+/**
+ * 通用「结果内筛选」工具条。
+ *
+ * 只做三件事：渲染输入框、按关键字过滤一组字符串、报告命中数。
+ * 不碰列表渲染 —— 调用方自己决定怎么显示过滤后的值（列比对是 data-list，
+ * SQL IN 是文本域），这样同一个筛选逻辑能挂到不同形态的结果上。
+ *
+ * @param {{placeholder?:string, maxWidth?:string, onChange?:()=>void}} options
+ * @returns {{el:HTMLElement, match:(values:string[])=>string[], keyword:()=>string,
+ *            count:(values:string[])=>number, focus:()=>void, reset:()=>void}}
+ */
+export function resultFilter(options = {}) {
+  const { placeholder = '在结果中筛选', maxWidth = '240px', onChange = () => {} } = options;
+  const input = h('input', {
+    class: 'input',
+    style: { maxWidth },
+    placeholder,
+    dataset: { role: 'result-filter' },
+    spellcheck: 'false',
+  });
+
+  const keyword = () => input.value.trim().toLowerCase();
+  const match = (values) => {
+    const q = keyword();
+    if (!q) return values;
+    return values.filter((value) => String(value).toLowerCase().includes(q));
+  };
+
+  input.addEventListener('input', onChange);
+
+  return {
+    el: input,
+    match,
+    keyword,
+    count: (values) => match(values).length,
+    focus: () => input.focus(),
+    reset: () => {
+      if (input.value) {
+        input.value = '';
+        onChange();
+      }
+    },
+  };
+}

@@ -1,0 +1,99 @@
+<!doctype html>
+<!--
+  界面预览页（仅用于看效果，不参与 Tauri 打包）。
+  它加载 src/ 下真实的 CSS / app.js，用一个假的 window.api 顶掉 Rust 桥，
+  所以按钮能点、页面能切，但文件读写、剪贴板这些系统能力是空实现。
+-->
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <base href="../src/" />
+    <title>工具集 · 界面预览</title>
+    <link rel="stylesheet" href="styles/base.css" />
+    <link rel="stylesheet" href="styles/app.css" />
+    <style>
+      body { border: 1px solid #d7dce6; border-radius: 10px; overflow: hidden; }
+      .app { height: calc(100vh - 2px); }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <button id="home-btn" class="brand" aria-label="回到首页">
+          <span class="brand-go" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m3.5 10.5 8.5-7 8.5 7" />
+              <path d="M5.5 9.5V20h13V9.5" />
+              <path d="M10 20v-6h4v6" />
+            </svg>
+          </span>
+          <span id="brand-version" class="brand-version">—</span>
+        </button>
+        <div class="search-wrap">
+          <div class="search-field">
+            <input id="search" class="search" type="search" placeholder="搜索工具、功能…" autocomplete="off" />
+            <span class="search-kbd">Ctrl F</span>
+          </div>
+        </div>
+        <nav id="tool-list" class="tool-list" aria-label="工具列表"></nav>
+        <div class="sidebar-foot">
+          <div class="foot-row">
+            <span id="foot-info" class="foot-info"></span>
+            <button id="settings-btn" class="foot-btn"><span id="settings-icon"></span>设置</button>
+          </div>
+        </div>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <div class="topbar-inner">
+          <div class="topbar-text">
+            <h1 id="tool-title">工具集</h1>
+            <p id="tool-desc">从左侧选择一个工具</p>
+          </div>
+            <div class="topbar-right">
+              <div id="tool-actions" class="topbar-actions"></div>
+              <button id="theme-btn" class="icon-btn" aria-label="切换主题" data-tip="切换主题"></button>
+            </div>
+          </div>
+        </header>
+        <section id="tool-view" class="tool-view" aria-live="polite"></section>
+      </main>
+    </div>
+
+    <script>
+      // 假的系统能力：保证 app.js 能完整跑起来，页面切换/搜索/主题都真实可用
+      const store = {};
+      window.api = {
+        platform: 'win32',
+        settings: {
+          get: async () => ({ ui: { theme: 'system', closeToTray: true, recentTools: [] } }),
+          update: async () => {},
+          patchTool: async () => {},
+        },
+        info: async () => ({ version: '0.1.3', tauri: '2.x' }),
+        theme: { set: async () => {} },
+        onSummoned: () => {},
+        onSettingsChanged: () => {},
+        app: { dataDir: async () => 'C:\\Users\\demo\\AppData\\Roaming\\com.usertools.desktop', openDataDir: async () => {} },
+        hotkey: {
+          get: async () => ({ accelerator: 'Ctrl+Shift+Space', label: 'Ctrl+Shift+Space', registered: true, available: true }),
+          set: async (a) => ({ ok: true, accelerator: a, label: a, registered: true }),
+          reset: async () => ({ ok: true, accelerator: 'Ctrl+Shift+Space', label: 'Ctrl+Shift+Space', registered: true }),
+        },
+        clipboard: {
+          readText: async () => store.clip || '',
+          writeText: async (t) => { store.clip = t; },
+        },
+        pickFile: async () => null,
+        readText: async () => '',
+        saveText: async () => {},
+        basename: async (p) => String(p).split(/[\\/]/).pop(),
+        stat: async () => ({ size: 0 }),
+        showItemInFolder: async () => {},
+        scanColumn: async () => ({ values: [], uniqueCount: 0, shortLines: 0 }),
+        scanColumnText: async () => ({ values: [], uniqueCount: 0, shortLines: 0 }),
+      };
+    </script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

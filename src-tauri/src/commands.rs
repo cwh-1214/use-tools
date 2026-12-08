@@ -431,6 +431,21 @@ pub fn set_hotkey(app: AppHandle, accelerator: String) -> Value {
 
     let state = app.state::<AppState>();
     let prev = state.store.ui_string("hotkey", crate::DEFAULT_HOTKEY);
+
+    // 冒烟模式只验证配置读写，不真的抢全局快捷键：
+    // 否则机器上只要恰好有软件占用了这个键，发布自检就会误报失败。
+    if std::env::var("USE_TOOLS_SMOKE").is_ok() {
+        state
+            .store
+            .update(&json!({ "ui": { "hotkey": next.clone() } }));
+        return json!({
+            "ok": true,
+            "accelerator": next.clone(),
+            "label": next,
+            "registered": false
+        });
+    }
+
     let _ = app.global_shortcut().unregister(prev.as_str());
 
     if crate::register_hotkey(&app, &next) {

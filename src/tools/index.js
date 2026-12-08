@@ -15,5 +15,17 @@ import base64 from './base64/index.js';
 import timestamp from './timestamp/index.js';
 import columnCompare from './column-compare/index.js';
 import sqlIn from './sql-in/index.js';
+import regex from './regex/index.js';
+import sqlParams from './sql-params/index.js';
+import textDiff from './text-diff/index.js';
 
-export const tools = [jsonFormat, base64, timestamp, columnCompare, sqlIn];
+export const tools = [
+  jsonFormat,
+  base64,
+  timestamp,
+  columnCompare,
+  textDiff,
+  sqlIn,
+  sqlParams,
+  regex,
+];

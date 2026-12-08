@@ -1,11 +1,12 @@
 /**
- * 应用入口：侧边栏渲染、搜索、路由、工具挂载。
+ * 应用入口：侧边栏、首页启动台、搜索、路由、工具挂载。
  * 这里只负责「外壳」，任何具体功能都应该写进 tools/ 下的某个工具里。
  */
 
 import { tools } from './tools/index.js';
 import { validateTools, groupTools, filterTools, findTool } from './core/registry.js';
 import { h, clear } from './core/dom.js';
+import { icon } from './core/icons.js';
 import { initTooltip } from './core/tooltip.js';
 import { mountSettings } from './settings.js';
 
@@ -20,19 +21,58 @@ const els = {
   view: document.getElementById('tool-view'),
   version: document.getElementById('brand-version'),
   footInfo: document.getElementById('foot-info'),
+  settingsIcon: document.getElementById('settings-icon'),
+  homeBtn: document.getElementById('home-btn'),
+  themeBtn: document.getElementById('theme-btn'),
 };
 
 let keyword = '';
 let activeToolId = null;
+let appSettings = {};
+let recentIds = [];
 
 /**
  * 已挂载的工具：切换菜单时**不销毁**，只把它的 DOM 从文档里摘下来留着。
- * 这样输入框内容、比对结果、筛选条件、滚动位置全都原样保留，
- * 切回来是「接着用」而不是「重新打开一个空白页」。
- * 工具数量是个位数，全部常驻的内存代价可以忽略。
+ * 这样输入框内容、比对结果、筛选条件、滚动位置全都原样保留。
  */
 const mountedTools = new Map(); // toolId -> { root, actionNodes, cleanup, scrollTop }
 let settingsCleanup = null;
+
+// ---------------------------------------------------------------------------
+// 外壳小动作
+// ---------------------------------------------------------------------------
+function setHeader(title, desc) {
+  els.title.textContent = title;
+  els.desc.textContent = desc || '';
+}
+
+function isHome() {
+  return !location.hash || location.hash === '#' || location.hash === '#/';
+}
+
+function syncThemeButton() {
+  const mode = appSettings?.ui?.theme || 'system';
+  const dark =
+    mode === 'dark' ||
+    (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  els.themeBtn.replaceChildren(icon(dark ? 'sun' : 'moon'));
+  els.themeBtn.dataset.tip = dark ? '切换到浅色' : '切换到深色';
+}
+
+async function toggleTheme() {
+  const mode = appSettings?.ui?.theme || 'system';
+  const dark =
+    mode === 'dark' ||
+    (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const next = dark ? 'light' : 'dark';
+  try {
+    await window.api.theme.set(next);
+    appSettings.ui = { ...(appSettings.ui || {}), theme: next };
+    syncThemeButton();
+  } catch (err) {
+    console.warn('[app] 切换主题失败', err);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // 侧边栏
@@ -60,7 +100,7 @@ function renderSidebar() {
             },
           },
           [
-            h('span', { class: 'ti-icon' }, [tool.icon || tool.name.slice(0, 1)]),
+            h('span', { class: 'ti-icon' }, [icon(tool.id)]),
             h('span', { class: 'ti-name' }, [tool.name]),
           ]
         )
@@ -81,7 +121,6 @@ function detachCurrent() {
 
   const entry = mountedTools.get(activeToolId);
   if (entry) {
-    // 顶栏按钮是工具自己 append 进来的，按节点逐个摘下，顺序不变
     entry.actionNodes = Array.from(els.actions.children);
     for (const node of entry.actionNodes) node.remove();
 
@@ -109,31 +148,92 @@ function disposeTool(toolId) {
   mountedTools.delete(toolId);
 }
 
+// ---------------------------------------------------------------------------
+// 首页：工具启动台
+// ---------------------------------------------------------------------------
+function heroChip(iconName, text) {
+  return h('span', { class: 'hero-chip' }, [icon(iconName, 'ico-sm'), text]);
+}
+
+function toolCard(tool) {
+  return h(
+    'button',
+    {
+      class: 'tool-card',
+      dataset: { toolId: tool.id },
+      onClick: () => {
+        location.hash = `#/${tool.id}`;
+      },
+    },
+    [
+      h('div', { class: 'tc-icon' }, [icon(tool.id)]),
+      h('div', { class: 'tc-body' }, [
+        h('div', { class: 'tc-title' }, [
+          tool.name,
+          h('span', { class: 'tc-arrow' }, [icon('arrow', 'ico-sm')]),
+        ]),
+        h('p', { class: 'tc-desc' }, [tool.desc || '']),
+        h('div', { class: 'tc-foot' }, [tool.group || '其他']),
+      ]),
+    ]
+  );
+}
+
+function welcomeSection(title, note, items) {
+  return h('div', { class: 'welcome-section' }, [
+    h('div', { class: 'section-head' }, [h('h3', {}, [title]), h('span', {}, [note])]),
+    h('div', { class: 'tool-grid' }, items.map(toolCard)),
+  ]);
+}
+
 function renderWelcome() {
   detachCurrent();
   closeSettings();
-  els.title.textContent = '工具集';
-  els.desc.textContent = '从左侧选择一个工具';
+  setHeader('工具集', '从左侧选择一个工具，或直接点下面的卡片');
   clear(els.actions);
   clear(els.view);
 
-  els.view.append(
-    h('div', { class: 'welcome' }, [
-      h('h2', {}, [`${tools.length} 个工具已就绪`]),
-      h('p', {}, [
-        '左侧选择要用的工具，或按 ',
-        h('code', {}, ['Ctrl+F']),
-        ' 直接搜索。',
-      ]),
-      h('p', { style: { marginTop: '14px' } }, [
-        '新增工具：在 ',
-        h('code', {}, ['src/tools/']),
-        ' 下建一个文件夹，然后在 ',
-        h('code', {}, ['tools/index.js']),
-        ' 里加一行导入。',
-      ]),
-    ])
-  );
+  const matched = filterTools(tools, keyword);
+  const q = keyword.trim();
+  const hero = h('section', { class: 'hero' }, [
+    h('div', { class: 'hero-eyebrow' }, ['DESKTOP TOOLKIT']),
+    h('h2', {}, ['常用操作，一步到位']),
+    h('p', {}, [
+      q
+        ? `「${q}」匹配到 ${matched.length} 个工具，点卡片即可打开。`
+        : '选一个工具就能开始。所有处理都在本地完成，数据不会离开这台电脑。',
+    ]),
+    h('div', { class: 'hero-meta' }, [
+      heroChip('shield', '本地运行'),
+      heroChip('bolt', '改完即出结果'),
+      heroChip('grid', `${tools.length} 个工具 · ${groupTools(tools).length} 个分类`),
+    ]),
+  ]);
+
+  const view = h('div', { class: 'welcome' }, [hero]);
+
+  if (matched.length === 0) {
+    view.append(
+      h('div', { class: 'welcome-section' }, [
+        h('div', { class: 'welcome-empty' }, [`没有找到和「${q}」有关的工具，换个关键词试试。`]),
+      ])
+    );
+  } else {
+    const recent = recentIds
+      .map((id) => findTool(tools, id))
+      .filter((tool) => tool && matched.includes(tool))
+      .slice(0, 4);
+    if (recent.length > 0 && !q) {
+      view.append(welcomeSection('最近使用', '接着上次继续', recent));
+    }
+
+    const groups = groupTools(matched);
+    for (const group of groups) {
+      view.append(welcomeSection(group.name, `${group.items.length} 个工具`, group.items));
+    }
+  }
+
+  els.view.append(view);
 }
 
 function renderToolError(tool, err) {
@@ -154,8 +254,7 @@ function mountTool(tool) {
   renderSidebar();
   recordRoute(tool.id);
 
-  els.title.textContent = tool.name;
-  els.desc.textContent = tool.desc || '';
+  setHeader(tool.name, tool.desc || '');
 
   // 之前挂过：原样接回来，数据、筛选、滚动位置都还在
   const cached = mountedTools.get(tool.id);
@@ -194,8 +293,7 @@ function mountTool(tool) {
 function renderSettingsPage() {
   detachCurrent();
   closeSettings();
-  els.title.textContent = '设置';
-  els.desc.textContent = '快捷键、托盘行为与外观';
+  setHeader('设置', '快捷键、托盘行为与外观');
   clear(els.actions);
   clear(els.view);
   renderSidebar();
@@ -237,8 +335,7 @@ function route() {
   if (!tool) {
     detachCurrent();
     closeSettings();
-    els.title.textContent = '未找到工具';
-    els.desc.textContent = id;
+    setHeader('未找到工具', id);
     clear(els.actions);
     clear(els.view);
     renderSidebar();
@@ -254,21 +351,28 @@ function route() {
 // 谁写谁负责，避免内存里出现第二份真相。
 // ---------------------------------------------------------------------------
 function recordRoute(toolId) {
+  const id = String(toolId).slice(0, 64);
+  recentIds = [id, ...recentIds.filter((item) => item !== id)].slice(0, 4);
   // 输入类内容可能很大，路由记录只存 id，截断保护防手滑
-  window.api.settings.update({ ui: { lastRoute: String(toolId).slice(0, 64) } });
+  window.api.settings.update({ ui: { lastRoute: id, recentTools: recentIds } });
+}
+
+async function loadSettings() {
+  try {
+    appSettings = (await window.api.settings.get()) || {};
+    recentIds = Array.isArray(appSettings?.ui?.recentTools) ? appSettings.ui.recentTools : [];
+  } catch (err) {
+    console.warn('[app] 读取设置失败', err);
+  }
+  syncThemeButton();
 }
 
 async function restoreLastRoute() {
   // 显式带 hash 进来（搜索回车、测试注入）就尊重当前 hash
   if (location.hash && location.hash !== '#') return;
-  try {
-    const settings = await window.api.settings.get();
-    const last = settings?.ui?.lastRoute;
-    if (last && findTool(tools, last)) {
-      location.hash = `#/${last}`;
-    }
-  } catch (err) {
-    console.warn('[app] 恢复上次位置失败', err);
+  const last = appSettings?.ui?.lastRoute;
+  if (last && findTool(tools, last)) {
+    location.hash = `#/${last}`;
   }
 }
 
@@ -278,9 +382,12 @@ async function restoreLastRoute() {
 async function boot() {
   validateTools(tools);
 
+  els.settingsIcon.append(icon('settings', 'ico-sm'));
+
   els.search.addEventListener('input', (event) => {
     keyword = event.target.value;
     renderSidebar();
+    if (isHome()) renderWelcome();
   });
 
   els.search.addEventListener('keydown', (event) => {
@@ -288,6 +395,7 @@ async function boot() {
       els.search.value = '';
       keyword = '';
       renderSidebar();
+      if (isHome()) renderWelcome();
       els.search.blur();
     }
     if (event.key === 'Enter') {
@@ -315,25 +423,29 @@ async function boot() {
     });
   }
 
-  // 设置入口：快捷键、托盘行为、主题都收在这一页
-  const settingsBtn = document.getElementById('settings-btn');
-  if (settingsBtn) {
-    settingsBtn.addEventListener('click', () => {
-      location.hash = `#/${SETTINGS_ROUTE}`;
-    });
-  }
+  document.getElementById('settings-btn').addEventListener('click', () => {
+    location.hash = `#/${SETTINGS_ROUTE}`;
+  });
+  els.homeBtn.addEventListener('click', () => {
+    location.hash = '#/';
+  });
+  els.themeBtn.addEventListener('click', toggleTheme);
 
   initTooltip();
 
+  await loadSettings();
   window.addEventListener('hashchange', route);
   route();
-  restoreLastRoute();
+  await restoreLastRoute();
 
   if (window.api?.info) {
-    const info = await window.api.info();
-    els.version.textContent = `v${info.version}`;
-    // 侧边栏只有 246px，只放主版本号
-    els.footInfo.textContent = `Tauri ${info.tauri}`;
+    try {
+      const info = await window.api.info();
+      els.version.textContent = `v${info.version}`;
+      els.footInfo.textContent = `Tauri ${info.tauri}`;
+    } catch (err) {
+      console.warn('[app] 读取版本信息失败', err);
+    }
   }
 
   console.log(`app-ready tools=${tools.length}`);

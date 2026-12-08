@@ -1,6 +1,18 @@
 import { h, clear, formatBytes, debounce } from '../../core/dom.js';
-import { seg, editableSeg, setSegValue, setSegEditValue, statusBar } from '../../core/ui.js';
-import { isAllowedFile, extensionList } from '../../core/files.js';
+import {
+  seg,
+  editableSeg,
+  setSegValue,
+  setSegEditValue,
+  statusBar,
+  resultFilter,
+} from '../../core/ui.js';
+import {
+  isAllowedFile,
+  extensionList,
+  isSheetPath,
+  COLUMN_IMPORT_EXTENSIONS as IMPORT_EXTENSIONS,
+} from '../../core/files.js';
 import { buildXlsx, bytesToBase64 } from '../../core/xlsx.js';
 
 /**
@@ -26,12 +38,6 @@ const ENCODINGS = [
   { id: 'utf-8', label: 'UTF-8' },
   { id: 'gbk', label: 'ANSI' },
 ];
-
-/** 表格文件：按单元格读，分隔符与编码都不适用 */
-const isSheetPath = (name) => /\.(xlsx|xlsm)$/i.test(String(name || ''));
-
-/** 允许导入的类型：表格走单元格，其余按纯文本分列 */
-const IMPORT_EXTENSIONS = ['xlsx', 'xlsm', 'txt', 'csv', 'tsv', 'log', 'dat'];
 
 const SOURCE_MODES = [
   { id: 'file', label: '文件' },
@@ -85,8 +91,22 @@ export default {
       displayLimit: DISPLAY_LIMIT_DEFAULT,
       result: null,
       activeTab: 'onlyInA',
-      filter: '',
     };
+
+    // 通用结果筛选：只负责过滤与计数，列表渲染仍由本工具掌握。
+    // onChange 走一个可替换的钩子，因为真正的 renderList 在 renderResult 内声明。
+    let onFilterChange = () => {};
+    let filterHint = null;
+    const filter = resultFilter({
+      onChange: () => {
+        onFilterChange();
+        if (filterHint) {
+          filterHint.textContent = filter.keyword()
+            ? `筛选出 ${fmtNum(filter.count(activeValues()))} 条`
+            : '';
+        }
+      },
+    });
 
     let runSeq = 0;
     let runTimer = null;
@@ -603,10 +623,7 @@ export default {
     const activeValues = () => (state.result ? state.result[state.activeTab] || [] : []);
 
     function filteredValues() {
-      const keyword = state.filter.trim().toLowerCase();
-      const values = activeValues();
-      if (!keyword) return values;
-      return values.filter((value) => value.toLowerCase().includes(keyword));
+      return filter.match(activeValues());
     }
 
     function renderResult() {
@@ -641,16 +658,9 @@ export default {
         )
       );
 
-      const filterInput = h('input', {
-        class: 'input',
-        style: { maxWidth: '240px' },
-        placeholder: '在结果中筛选',
-        value: state.filter,
-        onInput: (event) => {
-          state.filter = event.target.value;
-          renderList();
-        },
-      });
+      filter.reset(); // 切换标签页时清空筛选，避免旧关键字作用在新分类上
+      filterHint = h('span', { class: 'hint' }, []);
+      onFilterChange = renderList;
 
       const copyBtn = h(
         'button',
@@ -679,7 +689,7 @@ export default {
         if (matched.length === 0) {
           listEl.append(
             h('div', { class: 'list-empty' }, [
-              state.filter ? '没有匹配筛选条件的数据' : '该分类为空（无差异）',
+              filter.keyword() ? '没有匹配筛选条件的数据' : '该分类为空（无差异）',
             ])
           );
           return;
@@ -705,8 +715,8 @@ export default {
       resultEl.append(
         tabs,
         h('div', { class: 'toolbar' }, [
-          filterInput,
-          h('span', { class: 'hint' }, [state.filter ? `筛选出 ${fmtNum(filteredValues().length)} 条` : '']),
+          filter.el,
+          filterHint,
           h('div', { class: 'spacer' }),
           copyBtn,
         ]),

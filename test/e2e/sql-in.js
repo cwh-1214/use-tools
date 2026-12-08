@@ -48,17 +48,18 @@
   location.hash = '#/sql-in';
   await sleep(500);
   assert('工具已挂载（两个编辑区）', textareas().length, 2);
-  // 这个工具只吃粘贴内容：不允许再出现文件导入入口和只服务导入的编码选项
+  // 文件导入：v0.2 起支持，走 Rust 流式列扫描（与列比对同一套）
   assert(
-    '没有「导入文件」按钮',
+    '有「导入文件」按钮',
     Array.from(document.querySelectorAll('button')).some((b) => b.textContent === '导入文件'),
-    false
+    true
   );
   assert(
-    '选项面板里没有「文本编码」',
+    '选项面板里有「文本编码」',
     document.querySelector('.opt-panel')?.innerText.includes('文本编码'),
-    false
+    true
   );
+  assert('有「取第几列」导入控件', document.querySelector('[data-role="import-column"]') !== null, true);
 
   // 分组布局：每个「标签 + 控件」必须处在同一行（不能被拆到两行去）
   const splitGroups = Array.from(document.querySelectorAll('.opt-panel .opt-item')).filter((item) => {
@@ -76,7 +77,7 @@
     0
   );
   // 「自定义」是分段控件里的普通一项，平时是按钮；没有常驻的输入框
-  const customIdleBtn = document.querySelector('.opt-panel .seg button[data-id="custom"]');
+  const customIdleBtn = document.querySelector('.opt-panel .seg-separator button[data-id="custom"]');
   assert('自定义平时是按钮', Boolean(customIdleBtn), true);
   // 宽度按三个字算，三字必须完整显示，不能被自己的省略号裁掉
   assert(
@@ -84,7 +85,7 @@
     customIdleBtn.scrollWidth <= customIdleBtn.clientWidth + 1,
     true
   );
-  assert('没有常驻的自定义输入框', Boolean(document.querySelector('.opt-panel .seg-input')), false);
+  assert('没有常驻的自定义输入框', Boolean(document.querySelector('.opt-panel .seg-separator .seg-input')), false);
 
   // 排序标签：文案是「排序」而不是「值排序」，且不再用竖线和左边的选区分隔
   const sortLabel = Array.from(document.querySelectorAll('.opt-panel .opt-label')).find(
@@ -98,7 +99,7 @@
   );
 
   // 分片输入框曾经挂着原生 title（悬停弹系统灰框），确认现在两种提示都没有
-  const chunkBox = document.querySelector('.opt-panel input[type="number"]');
+  const chunkBox = document.querySelector('.opt-panel input[data-role="chunk"]');
   assert('分片输入框没有原生 title', chunkBox.hasAttribute('title'), false);
   assert('分片输入框没有 data-tip', chunkBox.hasAttribute('data-tip'), false);
 
@@ -114,11 +115,11 @@
 
   // 只有「自动」需要解释它认哪些分隔符；其余选项点一下就能看到结果，不挂提示
   const tipLabels = Array.from(
-    document.querySelectorAll('.opt-panel .seg button[data-tip]')
+    document.querySelectorAll('.opt-panel .seg-separator button[data-tip]')
   ).map((b) => b.textContent);
   assert('只有「自动」带提示', tipLabels, ['自动']);
 
-  const separatorSeg = document.querySelector('.opt-panel .seg button[data-id="auto"]').parentElement;
+  const separatorSeg = document.querySelector('.opt-panel .seg-separator button[data-id="auto"]').parentElement;
   assert(
     '切分方式选项',
     Array.from(separatorSeg.querySelectorAll('button')).map((b) => b.textContent),
@@ -185,7 +186,7 @@
   await sleep(320);
   assert('填列名后拼接前缀', output().value, "dip_code IN (1, 2, 3)");
 
-  const chunkInput = document.querySelector('.tool-view input[type="number"]');
+  const chunkInput = document.querySelector('.tool-view input[data-role="chunk"]');
   chunkInput.value = '2';
   chunkInput.dispatchEvent(new Event('input', { bubbles: true }));
   await type('1,2,3,4,5');
@@ -205,8 +206,16 @@
   await click('纯数据列'); // 纯数据列时应隐藏方向/分片
   assert(
     '纯数据列隐藏方向与分片',
-    document.querySelector('.tool-view input[type="number"]').closest('.opt-row').style.display,
+    document.querySelector('.tool-view input[data-role="chunk"]').closest('.opt-row').style.display,
     'none'
+  );
+  // 排序与方向/分片不在同一行，不能被连带隐藏
+  assert(
+    '纯数据列不误藏排序',
+    Array.from(document.querySelectorAll('.seg button'))
+      .find((b) => b.textContent === '升序')
+      .closest('.opt-row').style.display,
+    ''
   );
 
   // ---------------- 阶段 9：值列表与引号策略 ----------------
@@ -258,15 +267,15 @@
   }
 
   // ---------------- 阶段 12：自定义（按钮就地变成输入框） ----------------
-  const segWidthBefore = document.querySelector('.opt-panel .seg').getBoundingClientRect().width;
+  const segWidthBefore = document.querySelector('.opt-panel .seg-separator').getBoundingClientRect().width;
 
   await click('自定义');
-  const customInput = document.querySelector('.opt-panel .seg-input');
+  const customInput = document.querySelector('.opt-panel .seg-separator .seg-input');
   assert('点击自定义后原地变成输入框', Boolean(customInput), true);
   assert('自定义的默认提示是制表符写法', customInput.placeholder, '如 \\t');
 
   // 内边距不单独设，跟普通分段按钮保持一致
-  const plainBtn = Array.from(document.querySelectorAll('.opt-panel .seg button')).find(
+  const plainBtn = Array.from(document.querySelectorAll('.opt-panel .seg-separator button')).find(
     (b) => b.textContent === '逗号'
   );
   assert(
@@ -287,13 +296,13 @@
   assert('移开后气泡收起', bubble?.classList.contains('is-on'), false);
   assert(
     '原来的自定义按钮已消失（是替换，不是并排新增）',
-    Boolean(document.querySelector('.opt-panel .seg button[data-id="custom"]')),
+    Boolean(document.querySelector('.opt-panel .seg-separator button[data-id="custom"]')),
     false
   );
   assert('输入框已获得焦点', document.activeElement === customInput, true);
   assert(
     '切换前后分段控件宽度不变',
-    Math.round(document.querySelector('.opt-panel .seg').getBoundingClientRect().width),
+    Math.round(document.querySelector('.opt-panel .seg-separator').getBoundingClientRect().width),
     Math.round(segWidthBefore)
   );
 
@@ -305,13 +314,13 @@
   // 回车收起：输入框变回按钮，按钮上直接显示已填的分隔符
   customInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   await sleep(120);
-  const customButtonAfter = document.querySelector('.opt-panel .seg button[data-id="custom"]');
+  const customButtonAfter = document.querySelector('.opt-panel .seg-separator button[data-id="custom"]');
   assert('回车后变回按钮', Boolean(customButtonAfter), true);
   assert('按钮上显示已填的分隔符', customButtonAfter?.textContent, '|');
   // 值再长也只省略，不能把固定宽度撑开
   assert('自定义按钮超长内容省略', getComputedStyle(customButtonAfter).textOverflow, 'ellipsis');
   // 宽度应与同为三个字的「制表符」按钮一致，而不是被单独设成更宽的固定值
-  const tabBtn = document.querySelector('.opt-panel .seg button[data-id="tab"]');
+  const tabBtn = document.querySelector('.opt-panel .seg-separator button[data-id="tab"]');
   assert(
     '自定义按钮与同字数按钮等宽',
     Math.abs(
@@ -332,7 +341,7 @@
   await sleep(600); // 等重新挂载 + 异步恢复
   assert('切回后输入内容被恢复', input().value, 'MEMO1,MEMO2');
   assert('切回后排序选项被恢复', isOn('升序'), true);
-  const restoredCustom = document.querySelector('.opt-panel .seg button[data-id="custom"]');
+  const restoredCustom = document.querySelector('.opt-panel .seg-separator button[data-id="custom"]');
   assert('切回后自定义分隔符被恢复（按钮显示值）', restoredCustom?.textContent, '|');
   assert('恢复后转换结果正确（单值，逗号不切分）', output().value, "IN ('MEMO1,MEMO2')");
 

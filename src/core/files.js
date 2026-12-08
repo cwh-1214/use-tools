@@ -17,3 +17,14 @@ export function isAllowedFile(name, extensions) {
 export function extensionList(extensions) {
   return extensions.map((ext) => `.${ext}`).join(' / ');
 }
+
+/**
+ * 通用「按列抽取」导入白名单：表格按单元格读，其余按分隔符分列。
+ * 列比对和 SQL IN 的文件导入共用这一份，避免两处白名单漂移。
+ */
+export const COLUMN_IMPORT_EXTENSIONS = ['xlsx', 'xlsm', 'txt', 'csv', 'tsv', 'log', 'dat'];
+
+/** 路径是否指向表格文件（表格按单元格读，忽略分隔符与编码） */
+export function isSheetPath(name) {
+  return /\.(xlsx|xlsm)$/i.test(String(name || ''));
+}
