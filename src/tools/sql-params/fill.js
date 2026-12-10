@@ -84,77 +84,45 @@ export function parseParams(raw) {
     .trim();
   if (!text) return [];
 
-  // 关键：以 (Type) 标记作为参数边界，而不是随便按逗号切。
-  // 因为 "a,b(String)" 里的逗号属于值本身，只有右括号之后的逗号才是分隔符。
-  const markerRe = /\(([A-Za-z0-9_[\]]+)\)/g;
-  const markers = [];
-  let m;
-  while ((m = markerRe.exec(text)) !== null) {
-    markers.push({ start: m.index, end: m.index + m[0].length, type: m[1] });
-  }
+  // 先按「顶层逗号」切成段。类型括号成对，括号内的逗号属于值本身。
+  //
+  // 但顶层切分有个歧义：`a,b(String)` 指一个值 a,b，而 `null, 5(Long)` 是两个参数。
+  // 区分办法：裸字面量（null / 数字 / 布尔）能独立成参数；普通文本段的逗号
+  // 若紧邻一个带类型后缀的段，说明这个逗号属于值，应合并回去。
+  const rawSegs = splitTopLevelComma(text)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
 
-  // 没有任何类型后缀：退回按顶层逗号切（[1, 'abc'] 这种写法）
-  if (markers.length === 0) {
-    return splitTopLevelComma(text)
-      .map((part) => part.trim())
-      .filter((part) => part.length > 0)
-      .map((part) => ({ value: stripOuterQuotes(part), type: '', quoted: null }));
-  }
+  // 类型名以字母/下划线开头，避免把 `4(5)`、`xx(诊断)` 里的值括号当类型
+  const typeOf = (seg) => {
+    const m = seg.match(/\(([A-Za-z_][A-Za-z0-9_[\]]*)\)$/);
+    return m ? m[1] : null;
+  };
 
-  const items = [];
-  let cursor = 0;
-  for (const marker of markers) {
-    // 上一个参数结束后会留一个分隔逗号，切出来时要把开头的逗号去掉；
-    // 值本身以逗号结尾的情况极罕见，末尾也一并清理
-    const rawValue = text
-      .slice(cursor, marker.start)
-      .replace(/^\s*,\s*/, '')
-      .replace(/,\s*$/, '')
-      .trim();
-
-    // 混合写法：`null, true, 2024-01-01(Timestamp)` 里，前两个没有类型后缀，
-    // 只有紧邻类型标记的那一个才属于它。
-    //
-    // 但 `a,b(String)` 里的逗号属于值本身 —— 两种形式在语法上无法区分。
-    // 判定依据：只有当前导片段都像「独立字面量」（null / true / false / 纯数字）时才拆，
-    // 否则整段视为一个值。因为 MyBatis 对含逗号的字符串参数会带 (String) 后缀，
-    // 而 null / 布尔本来就常常不带类型。
-    const parts = splitTopLevelComma(rawValue).map((part) => part.trim());
-    const head = parts.slice(0, -1);
-    const headAreLiterals =
-      head.length > 0 &&
-      head.every((part) => part.length > 0 && isBareLiteral(part));
-
-    if (parts.length <= 1 || !headAreLiterals) {
-      items.push({
-        value: stripOuterQuotes(rawValue),
-        type: marker.type,
-        quoted: typeQuoted(marker.type),
-      });
-    } else {
-      for (let i = 0; i < parts.length; i += 1) {
-        const isLast = i === parts.length - 1;
-        items.push({
-          value: stripOuterQuotes(parts[i]),
-          type: isLast ? marker.type : '',
-          quoted: isLast ? typeQuoted(marker.type) : null,
-        });
-      }
+  const segs = [];
+  for (let i = 0; i < rawSegs.length; i += 1) {
+    const seg = rawSegs[i];
+    // 当前段无类型、下一段有类型、且当前段不是独立字面量 → 逗号属于值，合并
+    const nextHasType = i + 1 < rawSegs.length && typeOf(rawSegs[i + 1]) !== null;
+    if (typeOf(seg) === null && nextHasType && !isBareLiteral(seg)) {
+      segs.push(`${seg},${rawSegs[i + 1]}`);
+      i += 1;
+      continue;
     }
-    cursor = marker.end;
+    segs.push(seg);
   }
 
-  // 最后一个类型标记之后可能还有无类型参数（如末尾的 null）
-  const rest = text.slice(cursor).replace(/^\s*,\s*/, '').trim();
-  if (rest) {
-    for (const part of splitTopLevelComma(rest)) {
-      const value = part.trim();
-      if (!value) continue;
-      items.push({ value: stripOuterQuotes(value), type: '', quoted: null });
+  return segs.map((seg) => {
+    const m = seg.match(/^(.*?)\(([A-Za-z_][A-Za-z0-9_[\]]*)\)$/s);
+    if (!m) {
+      return { value: stripOuterQuotes(seg), type: '', quoted: null };
     }
-  }
-
-  return items;
+    return {
+      value: stripOuterQuotes(m[1].trim()),
+      type: m[2],
+      quoted: typeQuoted(m[2]),
+    };
+  });
 }
 
 /** 是否像「独立字面量」：null / 布尔 / 纯数字，用来判断混合写法里要不要拆开 */

@@ -2,6 +2,8 @@
 
 /** SQL 参数填充逻辑层单测：不依赖 DOM，Node 直接跑 */
 
+import fs from 'node:fs';
+
 import {
   parseParams,
   renderParam,
@@ -120,6 +122,33 @@ check('非日志文本不误判', splitLog('随便一段话').found, false);
 // 端到端：日志 → 完整 SQL
 const e2e = fillSql(split.sql, parseParams(split.params));
 check('日志直出可执行 SQL', e2e.sql, "SELECT * FROM user WHERE id = 1001 AND name = '张三'");
+
+// 值本身带括号：不能把 (5) 当成类型标记，否则一个参数会被拆成两个、后续全部错位
+const parenCases = [
+  ['4(5)(String), 张三(String)', ['4(5)', '张三']],
+  ['169.100.002(审结日期)(String), 2026.01.01(String)', ['169.100.002(审结日期)', '2026.01.01']],
+  ['湖北省阳新县(城关镇)兴田村(String), 4(5)(String)', ['湖北省阳新县(城关镇)兴田村', '4(5)']],
+  ['a(String), (String), b(Long)', ['a', '', 'b']],
+  ['null, null(String), 1(Long)', ['null', 'null', '1']],
+];
+for (const [raw, expected] of parenCases) {
+  const parsed = parseParams(raw);
+  check(`值带括号不误拆: ${raw}`, parsed.map((p) => p.value), expected);
+}
+check(
+  '值带括号后填充正确',
+  fillSql('SELECT * FROM t WHERE a = ? AND b = ?', parseParams('4(5)(String), 张三(String)')).sql,
+  "SELECT * FROM t WHERE a = '4(5)' AND b = '张三'"
+);
+
+// 真实日志回归：kec1 的 255 个参数里混着大量无类型 null、空值 (String)、
+// 值含括号 I69.100x002(String)，早期实现少算了 8 个参数导致末尾留下问号。
+const fixturePath = new URL('./fixtures/kec1-params.txt', import.meta.url);
+const realParams = fs.readFileSync(fixturePath, 'utf8').trim();
+const realParsed = parseParams(realParams);
+check('真实日志：255 个参数一个不少', realParsed.length, 255);
+check('真实日志：末尾参数正确', realParsed[realParsed.length - 1].value, 'null');
+check('真实日志：值带括号的参数正确', realParsed.find((p) => p.value.includes('I69.100x002'))?.type, 'String');
 
 console.log(`\n${passed} 通过, ${failed} 失败`);
 process.exit(failed === 0 ? 0 : 1);

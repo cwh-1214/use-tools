@@ -8,7 +8,7 @@
 
 ## 下载
 
-不想装工具链就直接下绿色版：[Releases](https://github.com/cwh-1214/use-tools/releases/latest) 里的 `use-tools-0.1.3.exe`，单文件 4.3 MB，双击即用。
+不想装工具链就直接下绿色版：[Releases](https://github.com/cwh-1214/use-tools/releases/latest) 里的 `use-tools-0.1.4.exe`，单文件 4.3 MB，双击即用。
 
 - 系统要求：Windows 10/11（用系统自带的 WebView2 运行时，Win11 已内置，Win10 若缺会自动提示安装）
 - 免安装、不写注册表；设置与窗口位置存在 `%APPDATA%\com.usertools.desktop\settings.json`
@@ -30,7 +30,7 @@ npm run package      # 发布打包：release 构建 + 冒烟 + dist/ 下的 exe
 
 > 端到端测试默认用 `.build/target/debug` 的产物，缺失时自动 `cargo build`；要测发布版用 `npm run test:e2e:release`。
 
-当前有 8 个工具：JSON 格式化、编解码（Base64 / URL / Unicode / JWT）、时间戳转换、列比对、文本对比、SQL IN 生成器、SQL 参数填充、正则测试器。
+当前有 9 个工具：JSON 格式化、编解码（Base64 / URL / Unicode / JWT）、时间戳转换、列比对、文本对比、SQL IN 生成器、SQL 参数填充、正则测试器、curl 命令生成。
 
 ## 常驻与唤出
 
@@ -112,7 +112,7 @@ MyBatis / JDBC 日志里 SQL 和参数是分开打印的，这个工具把它们
 - **类型决定引号**：`(String)` `(Date)` `(Timestamp)` 等加单引号；`(Integer)` `(Long)` `(BigDecimal)` `(Boolean)` 不加；`null` 输出 `NULL`；没带类型时按内容判断（纯数字不加引号）。
 - **只替换真正的占位符**：`'what?'` 里的问号、`-- 注释` 与 `/* 注释 */` 里的问号都不会被当成参数位 —— 这是它和「直接字符串替换」的关键区别。
 - **参数不匹配会明确提示**：给少了提示「还剩几个保留为 `?`」，给多了提示「多给了几个未使用」。
-- 支持 `a,b(String)` 这种值内含逗号的写法，也支持 `null, true, 2024-01-01(Timestamp)` 这种部分不带类型的混合写法。
+- 支持 `a,b(String)` 这种值内含逗号的写法，也支持 `null, true, 2024-01-01(Timestamp)` 这种部分不带类型的混合写法；`4(5)(String)`、`xxx(说明)(String)` 这类值本身带括号的也不会被误拆（类型标记只认字母开头）。
 - 逻辑在 `src/tools/sql-params/fill.js`，不依赖 DOM，有独立单测（39 条）。
 
 ## 正则测试器
@@ -125,6 +125,17 @@ MyBatis / JDBC 日志里 SQL 和参数是分开打印的，这个工具把它们
 - **flags 开关**：`g`（全局）、`i`（忽略大小写）、`m`（多行）、`s`（点匹配换行）用按钮切换；没开 `g` 时只匹配第一处，与正则引擎语义一致。
 - **语法错误即时提示**：非法正则不会静默失败，直接显示错误原因。
 - 纯前端实现，匹配逻辑在 `src/tools/regex/engine.js`，不依赖 DOM，有独立单测。
+
+## curl 命令生成
+
+填表单式地配置接口请求，生成能直接粘到 Linux 终端执行的 curl 命令。
+
+- **method / URL / query / 请求头**：query 每行 `key=value`、请求头每行 `Key: Value`，`#` 开头是注释；query 的值自动 urlencode。
+- **Body**：支持 JSON / 表单 / 原文三种。JSON 与表单会自动补 `Content-Type`（已手写的不重复加）；表单用 `--data-urlencode`，中文和空格都安全。
+- **认证**：Bearer 自动加 `Authorization: Bearer <token>`；Basic 用 `-u '用户:密码'`。
+- **shell 转义**：整条命令按 POSIX 单引号规则转义——值里的单引号写成 `'\''`，`$`、反引号不会被 shell 展开，中文原样保留。这是"能直接执行"的关键。
+- **一键复制**：生成结果带复制按钮，粘到终端就能跑。
+- 纯前端实现，生成逻辑在 `src/tools/curl/generator.js`，不依赖 DOM，有独立单测。
 
 ## 导入格式
 

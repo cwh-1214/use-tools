@@ -18,6 +18,7 @@ import sqlIn from './sql-in/index.js';
 import regex from './regex/index.js';
 import sqlParams from './sql-params/index.js';
 import textDiff from './text-diff/index.js';
+import curl from './curl/index.js';
 
 export const tools = [
   jsonFormat,
@@ -28,4 +29,5 @@ export const tools = [
   sqlIn,
   sqlParams,
   regex,
+  curl,
 ];

@@ -6,7 +6,7 @@ import { createHistory } from '../../core/history.js';
 // 只收纯文本类的 JSON；xlsx / pdf 这类二进制文件读出来是乱码，直接挡在门外
 const IMPORT_EXTENSIONS = ['json', 'txt'];
 
-const SAMPLE = '{"name":"use-tools","version":"0.1.3","features":["json","base64","timestamp"],"ready":true}';
+const SAMPLE = '{"name":"use-tools","version":"0.1.4","features":["json","base64","timestamp"],"ready":true}';
 
 function stringify(value, indent) {
   return JSON.stringify(value, null, indent);

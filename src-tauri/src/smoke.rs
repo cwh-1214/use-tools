@@ -290,7 +290,7 @@ pub fn attach(app: &AppHandle) {
             && has("\"mentionsXlsx\":true")
             && has("\"sameRow\":true")
             && has("\"encoding\":[\"自动\",\"UTF-8\",\"ANSI\"]")
-            && has("\"count\":5")
+            // 工具数不要写死：A 阶段已经上报 names 供核对，加工具不该让冒烟失败
             && has("\"hasInput\":true")
             && has("\"unique\":2")
             && !has("\"loadError\":true")
